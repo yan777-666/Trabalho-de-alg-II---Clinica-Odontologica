@@ -1,8 +1,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "consultas.h"
+#include "pacientes.h"
+#include "dentistas.h"
+#include "entrada.h"
+#include "memoria.h"
 
-int buscarConsulta(Consulta consultas[], int quantidade, int idConsulta) {
+int buscarConsulta(const Consulta *consultas, int quantidade, int idConsulta) {
     int i;
 
     for (i = 0; i < quantidade; i++) {
@@ -14,148 +18,157 @@ int buscarConsulta(Consulta consultas[], int quantidade, int idConsulta) {
     return -1;
 }
 
-static int buscarPacientePorCPF(Paciente pacientes[], int quantidade, char cpf[]) {
+/* Verifica se o dentista ja tem outra consulta na mesma data e horario */
+static int existeConflito(const Consulta *consultas, int quantidade, int cro,
+                          const char *data, const char *horario, int idIgnorar) {
     int i;
 
     for (i = 0; i < quantidade; i++) {
-        if (strcmp(pacientes[i].cpf, cpf) == 0) {
-            return i;
+        if (consultas[i].idConsulta != idIgnorar &&
+            consultas[i].croDentista == cro &&
+            strcmp(consultas[i].dataConsulta, data) == 0 &&
+            strcmp(consultas[i].horario, horario) == 0) {
+            return 1;
         }
     }
 
-    return -1;
+    return 0;
 }
 
-static int buscarDentistaPorCRO(Dentista dentistas[], int quantidade, int cro) {
-    int i;
+void imprimirConsulta(const Consulta *consulta,
+                      const Paciente *pacientes, int quantidadePacientes,
+                      const Dentista *dentistas, int quantidadeDentistas) {
+    int iPaciente = buscarPaciente(pacientes, quantidadePacientes, consulta->cpfPaciente);
+    int iDentista = buscarDentistaCRO(dentistas, quantidadeDentistas, consulta->croDentista);
 
-    for (i = 0; i < quantidade; i++) {
-        if (dentistas[i].cro == cro) {
-            return i;
-        }
+    printf("ID da consulta: %d\n", consulta->idConsulta);
+    printf("Data: %s   Horario: %s\n", consulta->dataConsulta, consulta->horario);
+    printf("Procedimento: %s\n", consulta->procedimento);
+    printf("Valor cobrado: R$ %.2f\n", consulta->valor);
+    printf("Paciente: %s (CPF %s)\n",
+           iPaciente != -1 ? pacientes[iPaciente].nome : "(nao encontrado)",
+           consulta->cpfPaciente);
+    printf("Dentista: %s (CRO %d)\n",
+           iDentista != -1 ? dentistas[iDentista].nome : "(nao encontrado)",
+           consulta->croDentista);
+}
+
+/* Le e valida os campos editaveis (todos menos o ID). So altera a consulta se tudo for valido. */
+static int lerDadosConsulta(Consulta *consulta,
+                            const Consulta *consultas, int quantidade,
+                            const Paciente *pacientes, int quantidadePacientes,
+                            const Dentista *dentistas, int quantidadeDentistas) {
+    Consulta temp = *consulta;
+
+    if (!lerCPF("CPF do paciente: ", temp.cpfPaciente)) {
+        printf("\nCPF invalido!\n");
+        return 0;
     }
 
-    return -1;
+    if (buscarPaciente(pacientes, quantidadePacientes, temp.cpfPaciente) == -1) {
+        printf("\nPaciente nao cadastrado! Cadastre o paciente antes.\n");
+        return 0;
+    }
+
+    if (!lerInteiro("CRO do dentista: ", &temp.croDentista)) {
+        printf("\nCRO invalido!\n");
+        return 0;
+    }
+
+    if (buscarDentistaCRO(dentistas, quantidadeDentistas, temp.croDentista) == -1) {
+        printf("\nDentista nao cadastrado! Cadastre o dentista antes.\n");
+        return 0;
+    }
+
+    if (!lerData("Data da consulta (DD/MM/AAAA): ", temp.dataConsulta)) {
+        printf("\nData invalida!\n");
+        return 0;
+    }
+
+    if (!lerHorario("Horario (HH:MM): ", temp.horario)) {
+        printf("\nHorario invalido!\n");
+        return 0;
+    }
+
+    if (existeConflito(consultas, quantidade, temp.croDentista,
+                       temp.dataConsulta, temp.horario, temp.idConsulta)) {
+        printf("\nEsse dentista ja possui consulta nessa data e horario!\n");
+        return 0;
+    }
+
+    if (!lerTexto("Procedimento: ", temp.procedimento, TAM_PROCEDIMENTO)) {
+        printf("\nProcedimento invalido!\n");
+        return 0;
+    }
+
+    if (!lerReal("Valor cobrado (R$): ", &temp.valor)) {
+        printf("\nValor invalido!\n");
+        return 0;
+    }
+
+    *consulta = temp;
+    return 1;
 }
 
-void cadastrarConsulta(Consulta consultas[], int *quantidade, int capacidade,
-                       Paciente pacientes[], int quantidadePacientes,
-                       Dentista dentistas[], int quantidadeDentistas) {
+void cadastrarConsulta(Consulta **consultas, int *quantidade, int *capacidade,
+                       const Paciente *pacientes, int quantidadePacientes,
+                       const Dentista *dentistas, int quantidadeDentistas) {
     Consulta nova;
-
-    if (*quantidade >= capacidade) {
-        printf("\nLimite de consultas atingido!\n");
-        return;
-    }
+    void *temp;
 
     if (quantidadePacientes == 0 || quantidadeDentistas == 0) {
         printf("\nCadastre pelo menos um paciente e um dentista primeiro!\n");
         return;
     }
 
+    memset(&nova, 0, sizeof(Consulta));
+
     printf("\n--- CADASTRAR CONSULTA ---\n");
 
-    printf("Digite o ID da consulta: ");
-    if (scanf("%d", &nova.idConsulta) != 1) {
+    if (!lerInteiro("ID da consulta: ", &nova.idConsulta) || nova.idConsulta <= 0) {
         printf("\nID invalido!\n");
         return;
     }
 
-    if (buscarConsulta(consultas, *quantidade, nova.idConsulta) != -1) {
-        printf("\nEsse ID ja esta cadastrado!\n");
+    if (buscarConsulta(*consultas, *quantidade, nova.idConsulta) != -1) {
+        printf("\nJa existe uma consulta cadastrada com esse ID!\n");
         return;
     }
 
-    printf("Digite o CPF do paciente: ");
-    scanf(" %14s", nova.cpfPaciente);
-
-    if (buscarPacientePorCPF(pacientes, quantidadePacientes,
-                             nova.cpfPaciente) == -1) {
-        printf("\nPaciente nao encontrado!\n");
+    if (!lerDadosConsulta(&nova, *consultas, *quantidade,
+                          pacientes, quantidadePacientes,
+                          dentistas, quantidadeDentistas)) {
         return;
     }
 
-    printf("Digite o CRO do dentista: ");
-    if (scanf("%d", &nova.croDentista) != 1) {
-        printf("\nCRO invalido!\n");
+    temp = garantirEspaco(*consultas, sizeof(Consulta), *quantidade, capacidade);
+
+    if (temp == NULL) {
+        printf("\nErro ao alocar memoria!\n");
         return;
     }
 
-    if (buscarDentistaPorCRO(dentistas, quantidadeDentistas,
-                             nova.croDentista) == -1) {
-        printf("\nDentista nao encontrado!\n");
-        return;
-    }
-
-    printf("Digite a data da consulta (DD/MM/AAAA): ");
-    scanf(" %10s", nova.dataConsulta);
-
-    printf("Digite o horario (HH:MM): ");
-    scanf(" %5s", nova.horario);
-
-    consultas[*quantidade] = nova;
+    *consultas = (Consulta *)temp;
+    (*consultas)[*quantidade] = nova;
     (*quantidade)++;
 
     printf("\nConsulta cadastrada com sucesso!\n");
 }
 
-void listarConsultas(Consulta consultas[], int quantidade,
-                     Paciente pacientes[], int quantidadePacientes,
-                     Dentista dentistas[], int quantidadeDentistas) {
-    int i;
-    int indicePaciente;
-    int indiceDentista;
-
-    if (quantidade == 0) {
-        printf("\nNenhuma consulta cadastrada!\n");
-        return;
-    }
-
-    printf("\n--- LISTA DE CONSULTAS ---\n");
-
-    for (i = 0; i < quantidade; i++) {
-        indicePaciente = buscarPacientePorCPF(
-            pacientes, quantidadePacientes, consultas[i].cpfPaciente
-        );
-
-        indiceDentista = buscarDentistaPorCRO(
-            dentistas, quantidadeDentistas, consultas[i].croDentista
-        );
-
-        printf("\nConsulta %d\n", i + 1);
-        printf("ID: %d\n", consultas[i].idConsulta);
-        printf("CPF do paciente: %s\n", consultas[i].cpfPaciente);
-
-        if (indicePaciente != -1) {
-            printf("Nome do paciente: %s\n", pacientes[indicePaciente].nome);
-        }
-
-        printf("CRO do dentista: %d\n", consultas[i].croDentista);
-
-        if (indiceDentista != -1) {
-            printf("Nome do dentista: %s\n", dentistas[indiceDentista].nome);
-        }
-
-        printf("Data: %s\n", consultas[i].dataConsulta);
-        printf("Horario: %s\n", consultas[i].horario);
-    }
-}
-
-void atualizarConsulta(Consulta consultas[], int quantidade,
-                       Paciente pacientes[], int quantidadePacientes,
-                       Dentista dentistas[], int quantidadeDentistas) {
+void consultarConsulta(const Consulta *consultas, int quantidade,
+                       const Paciente *pacientes, int quantidadePacientes,
+                       const Dentista *dentistas, int quantidadeDentistas) {
     int id;
     int indice;
-    int cro;
-    char cpf[15];
 
     if (quantidade == 0) {
         printf("\nNenhuma consulta cadastrada!\n");
         return;
     }
 
-    printf("\nDigite o ID da consulta que deseja alterar: ");
-    if (scanf("%d", &id) != 1) {
+    printf("\n--- CONSULTAR CONSULTA ---\n");
+
+    if (!lerInteiro("ID da consulta: ", &id)) {
         printf("\nID invalido!\n");
         return;
     }
@@ -167,38 +180,49 @@ void atualizarConsulta(Consulta consultas[], int quantidade,
         return;
     }
 
-    printf("Digite o novo CPF do paciente: ");
-    scanf(" %14s", cpf);
-
-    if (buscarPacientePorCPF(pacientes, quantidadePacientes, cpf) == -1) {
-        printf("\nPaciente nao encontrado!\n");
-        return;
-    }
-
-    printf("Digite o novo CRO do dentista: ");
-    if (scanf("%d", &cro) != 1) {
-        printf("\nCRO invalido!\n");
-        return;
-    }
-
-    if (buscarDentistaPorCRO(dentistas, quantidadeDentistas, cro) == -1) {
-        printf("\nDentista nao encontrado!\n");
-        return;
-    }
-
-    strcpy(consultas[indice].cpfPaciente, cpf);
-    consultas[indice].croDentista = cro;
-
-    printf("Digite a nova data (DD/MM/AAAA): ");
-    scanf(" %10s", consultas[indice].dataConsulta);
-
-    printf("Digite o novo horario (HH:MM): ");
-    scanf(" %5s", consultas[indice].horario);
-
-    printf("\nConsulta atualizada com sucesso!\n");
+    printf("\n");
+    imprimirConsulta(&consultas[indice], pacientes, quantidadePacientes,
+                     dentistas, quantidadeDentistas);
 }
 
-void excluirConsulta(Consulta consultas[], int *quantidade) {
+void atualizarConsulta(Consulta *consultas, int quantidade,
+                       const Paciente *pacientes, int quantidadePacientes,
+                       const Dentista *dentistas, int quantidadeDentistas) {
+    int id;
+    int indice;
+
+    if (quantidade == 0) {
+        printf("\nNenhuma consulta cadastrada!\n");
+        return;
+    }
+
+    printf("\n--- ALTERAR CONSULTA ---\n");
+
+    if (!lerInteiro("ID da consulta: ", &id)) {
+        printf("\nID invalido!\n");
+        return;
+    }
+
+    indice = buscarConsulta(consultas, quantidade, id);
+
+    if (indice == -1) {
+        printf("\nConsulta nao encontrada!\n");
+        return;
+    }
+
+    printf("\nDados atuais:\n");
+    imprimirConsulta(&consultas[indice], pacientes, quantidadePacientes,
+                     dentistas, quantidadeDentistas);
+    printf("\nDigite os novos dados (o ID nao pode ser alterado):\n");
+
+    if (lerDadosConsulta(&consultas[indice], consultas, quantidade,
+                         pacientes, quantidadePacientes,
+                         dentistas, quantidadeDentistas)) {
+        printf("\nConsulta atualizada com sucesso!\n");
+    }
+}
+
+void excluirConsulta(Consulta **consultas, int *quantidade, int *capacidade) {
     int id;
     int indice;
     int i;
@@ -208,13 +232,14 @@ void excluirConsulta(Consulta consultas[], int *quantidade) {
         return;
     }
 
-    printf("\nDigite o ID da consulta que deseja excluir: ");
-    if (scanf("%d", &id) != 1) {
+    printf("\n--- REMOVER CONSULTA ---\n");
+
+    if (!lerInteiro("ID da consulta: ", &id)) {
         printf("\nID invalido!\n");
         return;
     }
 
-    indice = buscarConsulta(consultas, *quantidade, id);
+    indice = buscarConsulta(*consultas, *quantidade, id);
 
     if (indice == -1) {
         printf("\nConsulta nao encontrada!\n");
@@ -222,10 +247,33 @@ void excluirConsulta(Consulta consultas[], int *quantidade) {
     }
 
     for (i = indice; i < *quantidade - 1; i++) {
-        consultas[i] = consultas[i + 1];
+        (*consultas)[i] = (*consultas)[i + 1];
     }
 
     (*quantidade)--;
+    *consultas = (Consulta *)liberarExcesso(*consultas, sizeof(Consulta),
+                                            *quantidade, capacidade);
 
-    printf("\nConsulta excluida com sucesso!\n");
+    printf("\nConsulta removida com sucesso!\n");
+}
+
+void listarConsultas(const Consulta *consultas, int quantidade, int capacidade,
+                     const Paciente *pacientes, int quantidadePacientes,
+                     const Dentista *dentistas, int quantidadeDentistas) {
+    int i;
+
+    if (quantidade == 0) {
+        printf("\nNenhuma consulta cadastrada!\n");
+        return;
+    }
+
+    printf("\n--- LISTA DE CONSULTAS ---\n");
+
+    for (i = 0; i < quantidade; i++) {
+        printf("\nConsulta %d\n", i + 1);
+        imprimirConsulta(&consultas[i], pacientes, quantidadePacientes,
+                         dentistas, quantidadeDentistas);
+    }
+
+    mostrarMemoria("Consultas", quantidade, capacidade);
 }

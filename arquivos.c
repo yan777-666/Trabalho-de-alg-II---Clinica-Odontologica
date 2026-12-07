@@ -1,115 +1,94 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include "arquivos.h"
+#include "memoria.h"
 
+#define ARQ_PACIENTES "pacientes.dat"
+#define ARQ_DENTISTAS "dentistas.dat"
+#define ARQ_CONSULTAS "consultas.dat"
 
-void carregarPacientes(Paciente pacientes[], int *quantidade, int capacidade) {
+static void *carregarVetor(const char *nomeArquivo, size_t tamElemento,
+                           int *quantidade, int *capacidade) {
     FILE *arquivo;
-
-    arquivo = fopen("pacientes.dat", "rb");
+    long tamanho;
+    int total = 0;
+    void *vetor;
 
     *quantidade = 0;
+    arquivo = fopen(nomeArquivo, "rb");
 
-    if (arquivo == NULL) {
-        return;
+    if (arquivo != NULL) {
+        fseek(arquivo, 0, SEEK_END);
+        tamanho = ftell(arquivo);
+        rewind(arquivo);
+
+        if (tamanho > 0) {
+            total = (int)(tamanho / (long)tamElemento);
+        }
     }
 
-    while (*quantidade < capacidade &&
-           fread(&pacientes[*quantidade], sizeof(Paciente), 1, arquivo) == 1) {
-        (*quantidade)++;
+    *capacidade = total + FOLGA;
+    vetor = malloc((size_t)(*capacidade) * tamElemento);
+
+    if (vetor == NULL) {
+        if (arquivo != NULL) {
+            fclose(arquivo);
+        }
+        return NULL;
     }
 
-    fclose(arquivo);
+    if (arquivo != NULL) {
+        *quantidade = (int)fread(vetor, tamElemento, (size_t)total, arquivo);
+        fclose(arquivo);
+    }
+
+    return vetor;
 }
 
-
-void carregarDentistas(Dentista dentistas[], int *quantidade, int capacidade) {
-    FILE *arquivo;
-
-    arquivo = fopen("dentistas.dat", "rb");
-
-    *quantidade = 0;
+static int salvarVetor(const char *nomeArquivo, const void *vetor,
+                       size_t tamElemento, int quantidade) {
+    FILE *arquivo = fopen(nomeArquivo, "wb");
 
     if (arquivo == NULL) {
-        return;
+        return 0;
     }
 
-    while (*quantidade < capacidade &&
-           fread(&dentistas[*quantidade], sizeof(Dentista), 1, arquivo) == 1) {
-        (*quantidade)++;
+    if (quantidade > 0 &&
+        fwrite(vetor, tamElemento, (size_t)quantidade, arquivo) != (size_t)quantidade) {
+        fclose(arquivo);
+        return 0;
     }
 
     fclose(arquivo);
-}
- 
-
-void carregarConsultas(Consulta consultas[], int *quantidade, int capacidade) {
-    FILE *arquivo;
-
-    arquivo = fopen("consultas.dat", "rb");
-
-    *quantidade = 0;
-
-    if (arquivo == NULL) {
-        return;
-    }
-
-    while (*quantidade < capacidade &&
-           fread(&consultas[*quantidade], sizeof(Consulta), 1, arquivo) == 1) {
-        (*quantidade)++;
-    }
-
-    fclose(arquivo);
+    return 1;
 }
 
-
-void salvarPacientes(Paciente pacientes[], int quantidade) {
-    FILE *arquivo;
-
-    arquivo = fopen("pacientes.dat", "wb");
-
-    if (arquivo == NULL) {
-        printf("Erro ao salvar pacientes!\n");
-        return;
-    }
-
-    if (quantidade > 0) {
-        fwrite(pacientes, sizeof(Paciente), quantidade, arquivo);
-    }
-
-    fclose(arquivo);
+int carregarPacientes(Paciente **pacientes, int *quantidade, int *capacidade) {
+    *pacientes = (Paciente *)carregarVetor(ARQ_PACIENTES, sizeof(Paciente),
+                                           quantidade, capacidade);
+    return *pacientes != NULL;
 }
 
-
-void salvarDentistas(Dentista dentistas[], int quantidade) {
-    FILE *arquivo;
-
-    arquivo = fopen("dentistas.dat", "wb");
-
-    if (arquivo == NULL) {
-        printf("Erro ao salvar dentistas!\n");
-        return;
-    }
-
-    if (quantidade > 0) {
-        fwrite(dentistas, sizeof(Dentista), quantidade, arquivo);
-    }
-
-    fclose(arquivo);
+int carregarDentistas(Dentista **dentistas, int *quantidade, int *capacidade) {
+    *dentistas = (Dentista *)carregarVetor(ARQ_DENTISTAS, sizeof(Dentista),
+                                           quantidade, capacidade);
+    return *dentistas != NULL;
 }
 
-void salvarConsultas(Consulta consultas[], int quantidade) {
-    FILE *arquivo;
+int carregarConsultas(Consulta **consultas, int *quantidade, int *capacidade) {
+    *consultas = (Consulta *)carregarVetor(ARQ_CONSULTAS, sizeof(Consulta),
+                                           quantidade, capacidade);
+    return *consultas != NULL;
+}
 
-    arquivo = fopen("consultas.dat", "wb");
+int salvarPacientes(const Paciente *pacientes, int quantidade) {
+    return salvarVetor(ARQ_PACIENTES, pacientes, sizeof(Paciente), quantidade);
+}
 
-    if (arquivo == NULL) {
-        printf("Erro ao salvar consultas!\n");
-        return;
-    }
+int salvarDentistas(const Dentista *dentistas, int quantidade) {
+    return salvarVetor(ARQ_DENTISTAS, dentistas, sizeof(Dentista), quantidade);
+}
 
-    if (quantidade > 0) {
-        fwrite(consultas, sizeof(Consulta), quantidade, arquivo);
-    }
-
-    fclose(arquivo);
+int salvarConsultas(const Consulta *consultas, int quantidade) {
+    return salvarVetor(ARQ_CONSULTAS, consultas, sizeof(Consulta), quantidade);
 }

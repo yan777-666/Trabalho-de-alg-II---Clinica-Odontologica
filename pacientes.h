@@ -3,14 +3,14 @@
 
 #include "structs.h"
 
-int buscarPaciente(Paciente pacientes[], int quantidade, char cpf[]);
+int buscarPaciente(const Paciente *pacientes, int quantidade, const char *cpf);
+void imprimirPaciente(const Paciente *paciente);
 
-void cadastrarPaciente(Paciente pacientes[], int *quantidade, int capacidade);
-
-void listarPacientes(Paciente pacientes[], int quantidade);
-
-void atualizarPaciente(Paciente pacientes[], int quantidade);
-
-void excluirPaciente(Paciente pacientes[], int *quantidade);
+void cadastrarPaciente(Paciente **pacientes, int *quantidade, int *capacidade);
+void consultarPaciente(const Paciente *pacientes, int quantidade);
+void atualizarPaciente(Paciente *pacientes, int quantidade);
+void excluirPaciente(Paciente **pacientes, int *quantidade, int *capacidade,
+                     const Consulta *consultas, int quantidadeConsultas);
+void listarPacientes(const Paciente *pacientes, int quantidade, int capacidade);
 
 #endif

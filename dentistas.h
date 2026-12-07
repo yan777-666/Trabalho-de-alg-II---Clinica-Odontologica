@@ -3,10 +3,14 @@
 
 #include "structs.h"
 
-int cadastrarDentista(Dentista dentistas[], int *qtd, int capacidade);
-int buscarDentistaCRO(Dentista dentistas[], int qtd, int cro);
-void alterarDentista(Dentista dentistas[], int qtd);
-void removerDentista(Dentista dentistas[], int *qtd, Consulta consultas[], int qtdConsultas);
-void listarDentistas(Dentista dentistas[], int qtd);
+int buscarDentistaCRO(const Dentista *dentistas, int quantidade, int cro);
+void imprimirDentista(const Dentista *dentista);
+
+void cadastrarDentista(Dentista **dentistas, int *quantidade, int *capacidade);
+void consultarDentista(const Dentista *dentistas, int quantidade);
+void alterarDentista(Dentista *dentistas, int quantidade);
+void removerDentista(Dentista **dentistas, int *quantidade, int *capacidade,
+                     const Consulta *consultas, int quantidadeConsultas);
+void listarDentistas(const Dentista *dentistas, int quantidade, int capacidade);
 
 #endif

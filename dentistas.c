@@ -1,25 +1,13 @@
 #include <stdio.h>
 #include <string.h>
 #include "dentistas.h"
+#include "entrada.h"
+#include "memoria.h"
 
-void limparBuffer(void) {
-    int c;
-
-    while ((c = getchar()) != '\n' && c != EOF);
-}
-
-void removerQuebraLinha(char str[]) {
-    int tamanho = strlen(str);
-
-    if (tamanho > 0 && str[tamanho - 1] == '\n') {
-        str[tamanho - 1] = '\0';
-    }
-}
-
-int buscarDentistaCRO(Dentista dentistas[], int qtd, int cro) {
+int buscarDentistaCRO(const Dentista *dentistas, int quantidade, int cro) {
     int i;
 
-    for (i = 0; i < qtd; i++) {
+    for (i = 0; i < quantidade; i++) {
         if (dentistas[i].cro == cro) {
             return i;
         }
@@ -28,156 +16,224 @@ int buscarDentistaCRO(Dentista dentistas[], int qtd, int cro) {
     return -1;
 }
 
-int cadastrarDentista(Dentista dentistas[], int *qtd, int capacidade) {
-    Dentista novo;
-    int cro;
+void imprimirDentista(const Dentista *dentista) {
+    printf("CRO: %d\n", dentista->cro);
+    printf("Nome: %s\n", dentista->nome);
+    printf("Especialidade: %s\n", dentista->especialidade);
+    printf("Telefone: %s\n", dentista->telefone);
+    printf("Valor da consulta: R$ %.2f\n", dentista->valorConsulta);
+}
 
-    if (*qtd >= capacidade) {
-        printf("\nLimite de dentistas atingido!\n");
+/* Le os campos editaveis (todos menos o CRO). So altera o dentista se tudo for valido. */
+static int lerDadosDentista(Dentista *dentista) {
+    Dentista temp = *dentista;
+
+    if (!lerTexto("Nome: ", temp.nome, TAM_NOME)) {
+        printf("\nNome invalido!\n");
         return 0;
     }
 
-    printf("\n--- Cadastrar Dentista ---\n");
-
-    printf("Digite o CRO: ");
-
-    if (scanf("%d", &cro) != 1) {
-        printf("CRO invalido!\n");
-        limparBuffer();
+    if (!lerTexto("Especialidade: ", temp.especialidade, TAM_ESPECIALIDADE)) {
+        printf("\nEspecialidade invalida!\n");
         return 0;
     }
 
-    limparBuffer();
-
-    if (buscarDentistaCRO(dentistas, *qtd, cro) != -1) {
-        printf("Dentista com esse CRO ja cadastrado!\n");
+    if (!lerTexto("Telefone: ", temp.telefone, TAM_TELEFONE)) {
+        printf("\nTelefone invalido!\n");
         return 0;
     }
 
-    novo.cro = cro;
+    if (!lerReal("Valor da consulta (R$): ", &temp.valorConsulta)) {
+        printf("\nValor invalido!\n");
+        return 0;
+    }
 
-    printf("Nome: ");
-    fgets(novo.nome, sizeof(novo.nome), stdin);
-    removerQuebraLinha(novo.nome);
-
-    printf("Especialidade: ");
-    fgets(novo.especialidade, sizeof(novo.especialidade), stdin);
-    removerQuebraLinha(novo.especialidade);
-
-    printf("Telefone: ");
-    fgets(novo.telefone, sizeof(novo.telefone), stdin);
-    removerQuebraLinha(novo.telefone);
-
-    dentistas[*qtd] = novo;
-
-    (*qtd)++;
-
-    printf("\nDentista cadastrado com sucesso!\n");
-
+    *dentista = temp;
     return 1;
 }
 
-void alterarDentista(Dentista dentistas[], int qtd) {
+void cadastrarDentista(Dentista **dentistas, int *quantidade, int *capacidade) {
+    Dentista novo;
+    void *temp;
+
+    memset(&novo, 0, sizeof(Dentista));
+
+    printf("\n--- CADASTRAR DENTISTA ---\n");
+
+    if (!lerInteiro("CRO: ", &novo.cro) || novo.cro <= 0) {
+        printf("\nCRO invalido!\n");
+        return;
+    }
+
+    if (buscarDentistaCRO(*dentistas, *quantidade, novo.cro) != -1) {
+        printf("\nJa existe um dentista cadastrado com esse CRO!\n");
+        return;
+    }
+
+    if (!lerDadosDentista(&novo)) {
+        return;
+    }
+
+    temp = garantirEspaco(*dentistas, sizeof(Dentista), *quantidade, capacidade);
+
+    if (temp == NULL) {
+        printf("\nErro ao alocar memoria!\n");
+        return;
+    }
+
+    *dentistas = (Dentista *)temp;
+    (*dentistas)[*quantidade] = novo;
+    (*quantidade)++;
+
+    printf("\nDentista cadastrado com sucesso!\n");
+}
+
+void consultarDentista(const Dentista *dentistas, int quantidade) {
+    char texto[TAM_NOME];
+    int opcao;
     int cro;
     int indice;
+    int i;
+    int encontrados = 0;
 
-    if (qtd == 0) {
+    if (quantidade == 0) {
         printf("\nNenhum dentista cadastrado!\n");
         return;
     }
 
-    printf("\n--- Alterar Dentista ---\n");
-    printf("Digite o CRO do dentista: ");
+    printf("\n--- CONSULTAR DENTISTA ---\n");
+    printf("1 - Buscar por CRO\n");
+    printf("2 - Buscar por nome (ou parte do nome)\n");
+    printf("3 - Buscar por especialidade\n");
+    opcao = lerOpcao("Escolha: ");
 
-    if (scanf("%d", &cro) != 1) {
-        printf("Entrada invalida!\n");
-        limparBuffer();
+    if (opcao == 1) {
+        if (!lerInteiro("CRO: ", &cro)) {
+            printf("\nCRO invalido!\n");
+            return;
+        }
+
+        indice = buscarDentistaCRO(dentistas, quantidade, cro);
+
+        if (indice == -1) {
+            printf("\nDentista nao encontrado!\n");
+            return;
+        }
+
+        printf("\n");
+        imprimirDentista(&dentistas[indice]);
+    } else if (opcao == 2 || opcao == 3) {
+        if (!lerTexto(opcao == 2 ? "Nome: " : "Especialidade: ", texto, TAM_NOME)) {
+            printf("\nEntrada invalida!\n");
+            return;
+        }
+
+        for (i = 0; i < quantidade; i++) {
+            if ((opcao == 2 && contemTexto(dentistas[i].nome, texto)) ||
+                (opcao == 3 && contemTexto(dentistas[i].especialidade, texto))) {
+                printf("\n");
+                imprimirDentista(&dentistas[i]);
+                encontrados++;
+            }
+        }
+
+        if (encontrados == 0) {
+            printf("\nNenhum dentista encontrado!\n");
+        }
+    } else {
+        printf("\nOpcao invalida!\n");
+    }
+}
+
+void alterarDentista(Dentista *dentistas, int quantidade) {
+    int cro;
+    int indice;
+
+    if (quantidade == 0) {
+        printf("\nNenhum dentista cadastrado!\n");
         return;
     }
 
-    limparBuffer();
+    printf("\n--- ALTERAR DENTISTA ---\n");
 
-    indice = buscarDentistaCRO(dentistas, qtd, cro);
+    if (!lerInteiro("CRO do dentista: ", &cro)) {
+        printf("\nCRO invalido!\n");
+        return;
+    }
+
+    indice = buscarDentistaCRO(dentistas, quantidade, cro);
 
     if (indice == -1) {
         printf("\nDentista nao encontrado!\n");
         return;
     }
 
-    printf("\nNovo nome: ");
-    fgets(dentistas[indice].nome, sizeof(dentistas[indice].nome), stdin);
-    removerQuebraLinha(dentistas[indice].nome);
+    printf("\nDados atuais:\n");
+    imprimirDentista(&dentistas[indice]);
+    printf("\nDigite os novos dados (o CRO nao pode ser alterado):\n");
 
-    printf("Nova especialidade: ");
-    fgets(dentistas[indice].especialidade, sizeof(dentistas[indice].especialidade), stdin);
-    removerQuebraLinha(dentistas[indice].especialidade);
-
-    printf("Novo telefone: ");
-    fgets(dentistas[indice].telefone, sizeof(dentistas[indice].telefone), stdin);
-    removerQuebraLinha(dentistas[indice].telefone);
-
-    printf("\nDentista atualizado com sucesso!\n");
+    if (lerDadosDentista(&dentistas[indice])) {
+        printf("\nDentista atualizado com sucesso!\n");
+    }
 }
 
-void removerDentista(Dentista dentistas[], int *qtd, Consulta consultas[], int qtdConsultas) {
+void removerDentista(Dentista **dentistas, int *quantidade, int *capacidade,
+                     const Consulta *consultas, int quantidadeConsultas) {
     int cro;
     int indice;
     int i;
 
-    if (*qtd == 0) {
+    if (*quantidade == 0) {
         printf("\nNenhum dentista cadastrado!\n");
         return;
     }
 
-    printf("\n--- Remover Dentista ---\n");
-    printf("Digite o CRO do dentista: ");
+    printf("\n--- REMOVER DENTISTA ---\n");
 
-    if (scanf("%d", &cro) != 1) {
-        printf("Entrada invalida!\n");
-        limparBuffer();
+    if (!lerInteiro("CRO do dentista: ", &cro)) {
+        printf("\nCRO invalido!\n");
         return;
     }
 
-    limparBuffer();
-
-    indice = buscarDentistaCRO(dentistas, *qtd, cro);
+    indice = buscarDentistaCRO(*dentistas, *quantidade, cro);
 
     if (indice == -1) {
         printf("\nDentista nao encontrado!\n");
         return;
     }
 
-    for (i = 0; i < qtdConsultas; i++) {
+    for (i = 0; i < quantidadeConsultas; i++) {
         if (consultas[i].croDentista == cro) {
-            printf("\nDentista possui consulta vinculada e nao pode ser removido!\n");
+            printf("\nDentista possui consulta cadastrada e nao pode ser removido!\n");
             return;
         }
     }
 
-    for (i = indice; i < *qtd - 1; i++) {
-        dentistas[i] = dentistas[i + 1];
+    for (i = indice; i < *quantidade - 1; i++) {
+        (*dentistas)[i] = (*dentistas)[i + 1];
     }
 
-    (*qtd)--;
+    (*quantidade)--;
+    *dentistas = (Dentista *)liberarExcesso(*dentistas, sizeof(Dentista),
+                                            *quantidade, capacidade);
 
     printf("\nDentista removido com sucesso!\n");
 }
 
-void listarDentistas(Dentista dentistas[], int qtd) {
+void listarDentistas(const Dentista *dentistas, int quantidade, int capacidade) {
     int i;
 
-    if (qtd == 0) {
+    if (quantidade == 0) {
         printf("\nNenhum dentista cadastrado!\n");
         return;
     }
 
     printf("\n--- LISTA DE DENTISTAS ---\n");
 
-    for (i = 0; i < qtd; i++) {
+    for (i = 0; i < quantidade; i++) {
         printf("\nDentista %d\n", i + 1);
-        printf("CRO: %d\n", dentistas[i].cro);
-        printf("Nome: %s\n", dentistas[i].nome);
-        printf("Especialidade: %s\n", dentistas[i].especialidade);
-        printf("Telefone: %s\n", dentistas[i].telefone);
+        imprimirDentista(&dentistas[i]);
     }
+
+    mostrarMemoria("Dentistas", quantidade, capacidade);
 }

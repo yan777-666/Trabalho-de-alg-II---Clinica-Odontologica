@@ -3,12 +3,15 @@
 
 #include "structs.h"
 
-void carregarPacientes(Paciente pacientes[], int *quantidade, int capacidade);
-void carregarDentistas(Dentista dentistas[], int *quantidade, int capacidade);
-void carregarConsultas(Consulta consultas[], int *quantidade, int capacidade);
+/* Carregam o arquivo binario para um vetor alocado dinamicamente
+   (com FOLGA posicoes livres). Retornam 1 em sucesso e 0 se faltar memoria. */
+int carregarPacientes(Paciente **pacientes, int *quantidade, int *capacidade);
+int carregarDentistas(Dentista **dentistas, int *quantidade, int *capacidade);
+int carregarConsultas(Consulta **consultas, int *quantidade, int *capacidade);
 
-void salvarPacientes(Paciente pacientes[], int quantidade);
-void salvarDentistas(Dentista dentistas[], int quantidade);
-void salvarConsultas(Consulta consultas[], int quantidade);
+/* Retornam 1 em sucesso e 0 em caso de erro de gravacao. */
+int salvarPacientes(const Paciente *pacientes, int quantidade);
+int salvarDentistas(const Dentista *dentistas, int quantidade);
+int salvarConsultas(const Consulta *consultas, int quantidade);
 
 #endif
